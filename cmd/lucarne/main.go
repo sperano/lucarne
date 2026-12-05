@@ -45,7 +45,7 @@ type options struct {
 	runs *stream.Hub
 	// catalog serves the run list; nil answers it 501.
 	catalog server.RunLister
-	// costs serves the runs' costs; nil answers them 501.
+	// costs serves the runs' costs; nil answers them 204, no content.
 	costs server.CostReader
 	// drainDelay is how long /readyz answers 503 after the stop signal,
 	// before the listener closes, so that the Service stops routing here.
@@ -135,7 +135,7 @@ func newCosts(sillage sillageURLs, runs cost.RunResolver, logger *slog.Logger) (
 		if sillage.public != "" {
 			logger.Warn("-sillage-url without -sillage-api-url: no cost is shown")
 		}
-		logger.Info("no Sillage API URL: the cost endpoint answers 501")
+		logger.Info("no Sillage API URL: the cost endpoint answers 204, no content")
 		return nil, nil
 	}
 	costs, err := cost.New(cost.Config{APIURL: sillage.api, PublicURL: sillage.public, Runs: runs})

@@ -249,6 +249,74 @@ func TestRunCostNotFound(t *testing.T) {
 	})
 }
 
+// taskRoots is a resolve answer naming the stories of tasks ids, in order.
+func taskRoots(ids ...int) string {
+	roots := make([]string, len(ids))
+	for i, id := range ids {
+		roots[i] = fmt.Sprintf(`{"root":{"task":{"instance":"tracker.example.com","id":%d}}}`, id)
+	}
+	return `{"kind":"kelos-task","roots":[` + strings.Join(roots, ",") + `]}`
+}
+
+// otherTaskCostPath is the cost path of task 302, a story other than the
+// fixture's.
+const otherTaskCostPath = "/api/v1/cost/task/tracker.example.com/302"
+
+func TestRunCostLooksInTheNextStory(t *testing.T) {
+	t.Parallel()
+	tests := map[string]func(*sillage){
+		"when the first has no cost":      func(s *sillage) {},
+		"when the first cannot be read":   func(s *sillage) { s.statuses[otherTaskCostPath] = http.StatusBadGateway },
+		"when the first does not list it": func(s *sillage) { s.bodies[otherTaskCostPath] = `{"runs":[]}` },
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSillage(t)
+			s.bodies["/api/v1/resolve"] = taskRoots(302, 301)
+			change(s)
+			got, err := s.start(&fakeRuns{}, Config{PublicURL: publicURL}).RunCost(t.Context(), key(uidComplete))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.BreakdownURL != breakdownURL || got.Run.EstimatedUSD != "12.345678" {
+				t.Errorf("got %s at %q, want the fixture's run at %q", got.Run.EstimatedUSD, got.BreakdownURL, breakdownURL)
+			}
+		})
+	}
+}
+
+func TestRunCostOfStoriesThatDoNotListTheRun(t *testing.T) {
+	t.Parallel()
+	t.Run("one cannot be read: unavailable, not missing", func(t *testing.T) {
+		t.Parallel()
+		s := newSillage(t)
+		s.bodies["/api/v1/resolve"] = taskRoots(302, 301)
+		s.statuses[otherTaskCostPath] = http.StatusBadGateway
+		_, err := s.start(&fakeRuns{}, Config{}).RunCost(t.Context(), key(uidAbsent))
+		if !errors.Is(err, ErrUnavailable) {
+			t.Errorf("err = %v, want ErrUnavailable", err)
+		}
+	})
+	t.Run("past the bound on stories read", func(t *testing.T) {
+		t.Parallel()
+		s := newSillage(t)
+		ids := make([]int, maxRoots+1)
+		for i := range maxRoots {
+			ids[i] = 1000 + i
+		}
+		ids[maxRoots] = 301
+		s.bodies["/api/v1/resolve"] = taskRoots(ids...)
+		_, err := s.start(&fakeRuns{}, Config{}).RunCost(t.Context(), key(uidComplete))
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+		if n, want := s.requests.Load(), int64(1+maxRoots); n != want {
+			t.Errorf("Sillage got %d requests, want %d: the resolve and %d stories", n, want, maxRoots)
+		}
+	})
+}
+
 func TestRunCostOfARunThisServerCannotReadAsksNoSillage(t *testing.T) {
 	t.Parallel()
 	s := newSillage(t)

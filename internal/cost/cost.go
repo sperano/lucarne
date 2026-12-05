@@ -132,19 +132,29 @@ func (r *Reader) RunCost(ctx context.Context, key contract.RunKey) (contract.Run
 	if err != nil {
 		return contract.RunCost{}, err
 	}
-	for _, root := range roots[:min(len(roots), maxRoots)] {
+	return r.firstListing(ctx, key, roots[:min(len(roots), maxRoots)])
+}
+
+// firstListing is the RunCost of key's run in the first of roots' stories
+// that lists it. A story that cannot be read does not hide a later one
+// that lists the run; when none does, its error wins over ErrNotFound,
+// since that story may have been the run's.
+func (r *Reader) firstListing(ctx context.Context, key contract.RunKey, roots []rootSummary) (contract.RunCost, error) {
+	notListed := ErrNotFound
+	for _, root := range roots {
 		tc, err := r.taskCost(ctx, root.Root)
-		if errors.Is(err, ErrNotFound) {
+		switch {
+		case errors.Is(err, ErrNotFound):
 			continue
-		}
-		if err != nil {
-			return contract.RunCost{}, err
+		case err != nil:
+			notListed = err
+			continue
 		}
 		if run, ok := tc.run(key); ok {
 			return r.runCost(tc, run)
 		}
 	}
-	return contract.RunCost{}, ErrNotFound
+	return contract.RunCost{}, notListed
 }
 
 // runCost is the contract's RunCost of run in tc, checked against the

@@ -11,6 +11,7 @@ import {
   dollars,
   fetchAgain,
   finished,
+  lowerBound,
   totalText,
 } from './cost';
 
@@ -49,15 +50,33 @@ describe('dollars', () => {
   });
 });
 
+describe('lowerBound', () => {
+  it.each([
+    ['4.261875', 'AT LEAST $4.26'],
+    ['1.005', 'AT LEAST $1.00'],
+    ['0.999999', 'AT LEAST $0.99'],
+    ['4', 'AT LEAST $4.00'],
+    ['0.004', 'MORE THAN $0.00'],
+    ['0.000001', 'MORE THAN $0.00'],
+    ['0', 'AT LEAST $0.00'],
+  ])('%s is %s, never rounded up', (decimal, want) => {
+    expect(lowerBound(decimal)).toBe(want);
+  });
+
+  it.each(['-1', '1e3', '', '1.'])('refuses %j', (decimal) => {
+    expect(lowerBound(decimal)).toBeNull();
+  });
+});
+
 describe('amount', () => {
   it('shows a complete estimate as it is', () => {
     expect(amount({ status: 'complete', estimatedUSD: '2.5', notes: [] })).toBe('$2.50');
   });
 
-  it('shows a partial estimate as a lower bound', () => {
-    expect(amount({ status: 'partial', estimatedUSD: '4.261875', notes: [] })).toBe(
-      'AT LEAST $4.26',
-    );
+  it('shows a partial estimate as a lower bound, rounded down', () => {
+    expect(amount({ status: 'partial', estimatedUSD: '4.269', notes: [] })).toBe('AT LEAST $4.26');
+    expect(amount({ status: 'partial', estimatedUSD: '0.004', notes: [] })).toBe('MORE THAN $0.00');
+    expect(amount({ status: 'partial', estimatedUSD: '1e3', notes: [] })).toBe('UNKNOWN');
   });
 
   it('shows an unknown estimate as unknown, never zero, even with an amount', () => {
@@ -135,8 +154,18 @@ describe('costState', () => {
       failure(404, 'cost_not_found'),
       'Sillage has no record of this run yet',
     ],
-    ['Sillage failed', failure(503, 'unavailable'), 'Sillage could not be read'],
-    ['an answer that is not a cost', failure(200), 'Sillage could not be read'],
+    [
+      'Sillage failed',
+      { ...failure(503, 'unavailable'), message: "Sillage's cost of this run could not be read" },
+      "Sillage's cost of this run could not be read",
+    ],
+    [
+      'the Kubernetes API failed',
+      { ...failure(503, 'unavailable'), message: 'the Kubernetes API did not answer' },
+      'the Kubernetes API did not answer',
+    ],
+    ['an answer that is not a cost', failure(200), 'the cost could not be read'],
+    ['an internal error', failure(500, 'internal'), 'the cost could not be read'],
     ['a sign-in', failure(401, undefined, true), 'sign-in required'],
     ['no server', null, 'the server could not be reached'],
   ])('says the cost is unavailable when %s, and fetches it again', (_name, load, reason) => {

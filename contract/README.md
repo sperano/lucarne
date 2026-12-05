@@ -260,7 +260,8 @@ server, the server follows as many runs as it can, or it is shutting down),
 500 `internal`; and for a source line, 400 `invalid_event_id` (not an event
 ID in canonical form) and 404 `source_not_found` (below); for a cost, 404
 `cost_not_found` (Sillage has not seen the run) and 503 `unavailable`
-(Sillage could not be read; below). Every path under
+(Sillage, or the Kubernetes API before it, could not be read, as its
+message says; below). Every path under
 `/api/v1/runs/` that is not one of the run paths above, a trailing slash
 included, is an `invalid_run_key`, and so is a run key with a
 percent-encoded character, as for deep links. An error

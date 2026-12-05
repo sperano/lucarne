@@ -8,7 +8,10 @@
 // hold it (a Vikunja task's, or a Kelos Task's no task started), then
 // GET /api/v1/cost/task/<instance>/<id> or
 // GET /api/v1/cost/kelos/<cluster>/<namespace>/<name> prices the story, and
-// the run is the entry of runs[] whose key has that UID. Sillage's
+// the run is the entry of runs[] whose key has that UID, in the first of
+// those stories that lists it (a story that cannot be read does not hide
+// a later one; when none lists the run, its failure wins over not found).
+// Sillage's
 // /api/v1/cost/kelos/... route alone would not do: it serves only the
 // stories of Kelos Tasks no task started, never a task's runs. Names
 // repeat across restarts, so a run is never picked by name, and its figure

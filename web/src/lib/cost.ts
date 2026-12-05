@@ -1,5 +1,6 @@
 // A finished run's estimated cost as the run page shows it, from the RunCost
-// the server reads from Sillage: amounts rounded half up to the cent, never
+// the server reads from Sillage: amounts rounded half up to the cent (lower
+// bounds down, so that they never claim more than is known), never
 // a zero for what is unknown, and whether to fetch it again.
 import type { CostLoad } from './api';
 import type { CostCategory, CostEstimate, RunCost, RunPhase } from './contract';
@@ -12,6 +13,7 @@ const CENTS_PER_DOLLAR = 100n;
 const CENT_DIGITS = 2;
 /** The first digit past the cents from which an amount rounds up. */
 const ROUND_UP_DIGIT = 5;
+const PLAIN_DECIMAL = /^(\d+)(?:\.(\d+))?$/;
 
 /** What the cost section shows. */
 export type CostState =
@@ -37,8 +39,11 @@ export function costState(load: CostLoad | null): CostState {
     case 'run_not_found':
     case 'invalid_run_key':
       return unavailable('the run is not known', false);
+    case 'unavailable':
+      // The server names what failed: Sillage, or the Kubernetes API before it.
+      return unavailable(load.message, true);
     default:
-      return unavailable(load.signIn ? 'sign-in required' : 'Sillage could not be read', true);
+      return unavailable(load.signIn ? 'sign-in required' : 'the cost could not be read', true);
   }
 }
 
@@ -52,31 +57,64 @@ export function fetchAgain(state: CostState): boolean {
   return state.kind === 'unavailable' && state.retry;
 }
 
+/** How an amount is brought to the cent. */
+type Rounding = 'half-up' | 'down';
+
 /**
  * A decimal amount rounded half up to the cent ("$1.24"), "UNDER $0.01"
  * for one that is positive but rounds to nothing; null for what is not a
  * non-negative plain decimal.
  */
 export function dollars(decimal: string): string | null {
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(decimal);
+  const c = cents(decimal, 'half-up');
+  if (c === null) return null;
+  return c === 0n && positive(decimal) ? 'UNDER $0.01' : centsText(c);
+}
+
+/**
+ * A lower bound rounded down to the cent, so that it never claims more than
+ * is known ("AT LEAST $1.24"); "MORE THAN $0.00" for one that is positive
+ * but under a cent; null for what is not a non-negative plain decimal.
+ */
+export function lowerBound(decimal: string): string | null {
+  const c = cents(decimal, 'down');
+  if (c === null) return null;
+  return c === 0n && positive(decimal) ? 'MORE THAN $0.00' : `AT LEAST ${centsText(c)}`;
+}
+
+function cents(decimal: string, rounding: Rounding): bigint | null {
+  const match = PLAIN_DECIMAL.exec(decimal);
   if (!match) return null;
   const [, whole = '', fraction = ''] = match;
   const cut = fraction.slice(0, CENT_DIGITS).padEnd(CENT_DIGITS, '0');
-  let cents = BigInt(whole) * CENTS_PER_DOLLAR + BigInt(cut);
-  if (Number(fraction.charAt(CENT_DIGITS) || '0') >= ROUND_UP_DIGIT) cents += 1n;
-  if (cents === 0n) return /[1-9]/.test(decimal) ? 'UNDER $0.01' : '$0.00';
-  const units = (cents / CENTS_PER_DOLLAR).toString();
-  const rest = (cents % CENTS_PER_DOLLAR).toString().padStart(CENT_DIGITS, '0');
+  const c = BigInt(whole) * CENTS_PER_DOLLAR + BigInt(cut);
+  const roundsUp =
+    rounding === 'half-up' && Number(fraction.charAt(CENT_DIGITS) || '0') >= ROUND_UP_DIGIT;
+  return roundsUp ? c + 1n : c;
+}
+
+function positive(decimal: string): boolean {
+  return /[1-9]/.test(decimal);
+}
+
+function centsText(c: bigint): string {
+  const units = (c / CENTS_PER_DOLLAR).toString();
+  const rest = (c % CENTS_PER_DOLLAR).toString().padStart(CENT_DIGITS, '0');
   return `$${units}.${rest}`;
 }
 
-/** An estimate as shown: NO MODEL USAGE, UNKNOWN (never $0), AT LEAST $x when partial, or $x. */
+/**
+ * An estimate as shown: NO MODEL USAGE, UNKNOWN (never $0), a lower bound
+ * when partial, or $x.
+ */
 export function amount(estimate: CostEstimate): string {
   if (estimate.status === 'none') return 'NO MODEL USAGE';
   if (estimate.status === 'unknown' || estimate.estimatedUSD === undefined) return 'UNKNOWN';
-  const usd = dollars(estimate.estimatedUSD);
-  if (usd === null) return 'UNKNOWN';
-  return estimate.status === 'partial' ? `AT LEAST ${usd}` : usd;
+  const shown =
+    estimate.status === 'partial'
+      ? lowerBound(estimate.estimatedUSD)
+      : dollars(estimate.estimatedUSD);
+  return shown ?? 'UNKNOWN';
 }
 
 /** The task's total to date and how many runs it covers. */

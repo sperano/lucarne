@@ -1,3 +1,4 @@
+import { flushSync, mount, unmount } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import finalPartial from '../../contract/v1/examples/RunCost/final-partial.json';
 import notFinal from '../../contract/v1/examples/RunCost/not-final-unknown.json';
@@ -14,7 +15,7 @@ const FINAL = finalPartial as RunCost;
 const NOT_FINAL = notFinal as RunCost;
 const UNAVAILABLE = {
   status: 503,
-  body: { error: { code: 'unavailable', message: "Sillage's cost could not be read" } },
+  body: { error: { code: 'unavailable', message: "Sillage's cost of this run could not be read" } },
 };
 
 /** A timer that runs nothing until fire. */
@@ -45,6 +46,25 @@ function show(costs: readonly CostAnswer[]) {
     timer: timers.timer,
   });
   return { root, server, timers };
+}
+
+/** show, with an unmount of the section instead of the page's cleanup. */
+function showUnmountable(costs: readonly CostAnswer[]) {
+  const server = fakeServer([], FIXTURE_KEY, costs);
+  const timers = new ManualTimer();
+  const target = document.createElement('div');
+  document.body.append(target);
+  const instance = mount(CostSection, {
+    target,
+    props: { key: FIXTURE_KEY, fetcher: server.fetcher, timer: timers.timer },
+  });
+  flushSync();
+  const unmountSection = () => {
+    void unmount(instance);
+    flushSync();
+    target.remove();
+  };
+  return { server, timers, unmount: unmountSection };
 }
 
 /** The section's figures, by their term; a list's items joined with " | ". */
@@ -97,7 +117,8 @@ describe('CostSection', () => {
   it.each([
     [{ status: 'complete', estimatedUSD: '12.345678', notes: [] }, '$12.35'],
     [{ status: 'complete', estimatedUSD: '0.004', notes: [] }, 'UNDER $0.01'],
-    [{ status: 'partial', estimatedUSD: '1.005', notes: [] }, 'AT LEAST $1.01'],
+    [{ status: 'partial', estimatedUSD: '1.005', notes: [] }, 'AT LEAST $1.00'],
+    [{ status: 'partial', estimatedUSD: '0.004', notes: [] }, 'MORE THAN $0.00'],
     [{ status: 'unknown', notes: ['no-usage-events'] }, 'UNKNOWN'],
     [{ status: 'none', notes: [] }, 'NO MODEL USAGE'],
   ] satisfies [CostEstimate, string][])('shows a %o run as %s', async (run, want) => {
@@ -137,7 +158,7 @@ describe('CostSection', () => {
       { status: 404, body: costNotFound },
       'Sillage has no record of this run yet',
     ],
-    ['Sillage failed', UNAVAILABLE, 'Sillage could not be read'],
+    ['Sillage failed', UNAVAILABLE, "Sillage's cost of this run could not be read"],
   ])(
     'says the cost is unavailable when %s, never $0, and tries again',
     async (_name, answer, reason) => {
@@ -149,6 +170,14 @@ describe('CostSection', () => {
       expect(timers.delays).toEqual([COST_REFRESH_MS]);
     },
   );
+
+  it('cancels the pending refetch when it is unmounted', async () => {
+    const { server, timers, unmount } = showUnmountable([NOT_FINAL, FINAL]);
+    await expect.poll(() => timers.waiting).toBe(1);
+    unmount();
+    expect(timers.waiting).toBe(0);
+    expect(server.costRequests()).toBe(1);
+  });
 
   it('shows no section when the server reads no cost', async () => {
     const { root, server, timers } = show([NO_COST]);

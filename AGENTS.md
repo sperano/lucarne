@@ -18,7 +18,8 @@ log source, the run list and the snapshot/SSE endpoints that wire them
 together, the run search of the home page, the live conversation and the inspector (filters, source lines, diagnostic
 navigation), the end-to-end suites over both views and the container image
 exist. Started without `-namespace`, the server reads no
-cluster and its run endpoints answer 501.
+cluster and its run endpoints answer 501 (the cost endpoint 204, no
+content).
 
 ## What lives here, and what does not
 

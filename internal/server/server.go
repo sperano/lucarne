@@ -74,7 +74,7 @@ type Options struct {
 	// answers 501.
 	Catalog RunLister
 	// Costs reads runs' estimated costs; without it the cost endpoint
-	// answers 501.
+	// answers 204, no content.
 	Costs CostReader
 	// Heartbeat is how long a stream may be idle before a keepalive
 	// comment; zero means DefaultHeartbeat.

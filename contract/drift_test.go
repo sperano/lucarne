@@ -235,10 +235,16 @@ func TestSchemaBoundsMatchLimits(t *testing.T) {
 		{property(defs, "ToolResult", "media"), MaxMedia},
 		{property(defs, "Event", "truncated"), MaxTruncatedFields},
 		{property(defs, "RunList", "runs"), MaxListedRuns},
+		{property(defs, "CostEstimate", "notes"), MaxCostItems},
+		{property(defs, "RunCost", "categories"), MaxCostItems},
+		{property(defs, "RunCost", "assumptions"), MaxCostItems},
 	}
 	for _, c := range maxItems {
 		if got := c.schema["maxItems"]; got != float64(c.limit) {
 			t.Errorf("maxItems %v, Go limit %d", got, c.limit)
 		}
+	}
+	if got := property(defs, "RunCost", "breakdownURL")["maxLength"]; got != float64(MaxCostURLBytes) {
+		t.Errorf("RunCost breakdownURL maxLength %v, Go limit %d", got, MaxCostURLBytes)
 	}
 }

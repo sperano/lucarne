@@ -29,6 +29,8 @@ func TestRunCostUnavailable(t *testing.T) {
 		"no price date":       func(s *sillage) { replace(s, `"verifiedAt": "2026-11-22",`, ``) },
 		"a root of neither":   func(s *sillage) { s.bodies["/api/v1/resolve"] = `{"roots":[{"root":{}}]}` },
 		"a dot segment root":  func(s *sillage) { s.bodies["/api/v1/resolve"] = kelosRoot("..") },
+		"a one-dot root":      func(s *sillage) { s.bodies["/api/v1/resolve"] = kelosRoot(".") },
+		"an empty segment":    func(s *sillage) { s.bodies["/api/v1/resolve"] = kelosRoot("") },
 		"a root with a slash": func(s *sillage) { s.bodies["/api/v1/resolve"] = kelosRoot("a/b") },
 		"too many notes":      func(s *sillage) { replace(s, `"status": "complete",`, `"status": "complete", "notes": [`+notes()+`],`) },
 		"a note longer than allowed": func(s *sillage) {
