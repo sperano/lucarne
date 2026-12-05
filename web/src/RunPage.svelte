@@ -1,8 +1,10 @@
 <script lang="ts">
   import Conversation from './conversation/Conversation.svelte';
+  import CostSection from './CostSection.svelte';
   import Inspector from './inspector/Inspector.svelte';
   import { loadSource, type SourceLoad } from './lib/api';
   import type { RunKey } from './lib/contract';
+  import { finished } from './lib/cost';
   import { LiveRun, type LivePage, type LoadFailure, type OpenStream } from './lib/live';
   import { runHref, type View } from './lib/route';
   import { signIn, tabStorage, type Place } from './lib/signin';
@@ -146,4 +148,7 @@
     onselectattempt={selectAttempt}
     onsignin={() => startSignIn(true)}
   />
+{/if}
+{#if page.phase === 'ready' && finished(page.view.run.phase)}
+  <CostSection {key} {fetcher} />
 {/if}

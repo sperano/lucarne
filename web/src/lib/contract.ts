@@ -50,6 +50,7 @@ export const ERROR_CODES = [
   'unavailable',
   'invalid_event_id',
   'source_not_found',
+  'cost_not_found',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -428,6 +429,52 @@ export interface RunList {
   readonly omittedRuns: number;
 }
 
+export const COST_STATUSES = ['complete', 'partial', 'unknown', 'none'] as const;
+/** complete: every request priced; partial: a lower bound; unknown: no estimate, never zero; none: no model used. */
+export type CostStatus = (typeof COST_STATUSES)[number];
+
+/** An estimate: unknown has no amount; notes say what lowers its coverage. */
+export interface CostEstimate {
+  readonly status: CostStatus;
+  /** A plain decimal string, never a float. */
+  readonly estimatedUSD?: string;
+  readonly notes: readonly string[];
+}
+
+export interface CostCategory {
+  readonly category: string;
+  readonly tokens: number;
+  readonly estimatedUSD?: string;
+  /** Some of its tokens have no price. */
+  readonly unpriced?: boolean;
+}
+
+export interface CostPrices {
+  readonly version: string;
+  readonly verifiedAt: string;
+}
+
+export interface CostAssumption {
+  readonly code: string;
+  readonly text: string;
+}
+
+/** A run's estimated API-equivalent cost and its task's to date, as Sillage reports it: not what was billed. */
+export interface RunCost {
+  readonly schema: typeof SCHEMA_VERSION;
+  /** False while more usage of the run may still arrive. */
+  readonly final: boolean;
+  readonly run: CostEstimate;
+  readonly categories: readonly CostCategory[];
+  readonly total: CostEstimate;
+  /** How many runs total covers. */
+  readonly runs: number;
+  readonly prices: CostPrices;
+  readonly assumptions: readonly CostAssumption[];
+  /** Sillage's page of the task's cost. */
+  readonly breakdownURL?: string;
+}
+
 export interface ContractInfo {
   readonly schema: typeof SCHEMA_VERSION;
   readonly limits: Limits;
@@ -446,5 +493,6 @@ export interface Documents {
   ContractInfo: ContractInfo;
   SourceLine: SourceLine;
   RunList: RunList;
+  RunCost: RunCost;
 }
 export type DocumentName = keyof Documents;

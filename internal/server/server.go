@@ -34,7 +34,7 @@ const (
 
 	notBuiltMessage = "frontend not built: run `npm run build` in web/\n"
 
-	notARunPathMessage = "not a run path: want runs/{cluster}/{namespace}/{taskUID}, optionally followed by /events or /source/{eventID}"
+	notARunPathMessage = "not a run path: want runs/{cluster}/{namespace}/{taskUID}, optionally followed by /events, /source/{eventID} or /cost"
 
 	// allowedMethods is the Allow header of a 405: every endpoint is GET.
 	allowedMethods = "GET, HEAD"
@@ -73,6 +73,9 @@ type Options struct {
 	// Catalog lists the runs the UI can search; without it the run list
 	// answers 501.
 	Catalog RunLister
+	// Costs reads runs' estimated costs; without it the cost endpoint
+	// answers 204, no content.
+	Costs CostReader
 	// Heartbeat is how long a stream may be idle before a keepalive
 	// comment; zero means DefaultHeartbeat.
 	Heartbeat time.Duration
@@ -103,7 +106,7 @@ func New(assets fs.FS, opts Options) http.Handler {
 	if ready == nil {
 		ready = func() bool { return true }
 	}
-	s := &server{assets: assets, index: index, logger: logger, runs: opts.Runs, catalog: opts.Catalog, heartbeat: heartbeat, ready: ready}
+	s := &server{assets: assets, index: index, logger: logger, runs: opts.Runs, catalog: opts.Catalog, costs: opts.Costs, heartbeat: heartbeat, ready: ready}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.readiness)
@@ -112,6 +115,7 @@ func New(assets fs.FS, opts Options) http.Handler {
 	mux.HandleFunc("GET "+contract.APIPrefix+"/runs/{cluster}/{namespace}/{taskUID}", s.snapshot)
 	mux.HandleFunc("GET "+contract.APIPrefix+"/runs/{cluster}/{namespace}/{taskUID}/events", s.events)
 	mux.HandleFunc("GET "+contract.APIPrefix+"/runs/{cluster}/{namespace}/{taskUID}/source/{eventID}", s.source)
+	mux.HandleFunc("GET "+contract.APIPrefix+"/runs/{cluster}/{namespace}/{taskUID}"+contract.CostPath, s.cost)
 	mux.HandleFunc("GET "+contract.APIPrefix+"/runs/", s.notARunPath)
 	mux.HandleFunc(contract.APIPrefix, s.apiNotFound)
 	mux.HandleFunc(contract.APIPrefix+"/", s.apiNotFound)
@@ -128,6 +132,7 @@ type server struct {
 	logger    *slog.Logger
 	runs      *stream.Hub
 	catalog   RunLister
+	costs     CostReader
 	heartbeat time.Duration
 	ready     func() bool
 }

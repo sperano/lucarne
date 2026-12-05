@@ -61,6 +61,24 @@ Limits of the views:
 - Copying needs a secure context (HTTPS); elsewhere the button says the
   clipboard refused.
 
+A finished run (succeeded or failed) ends, under either view, with its
+**Cost**, when the server reads one from Sillage (`-sillage-api-url`): the
+run's estimated API-equivalent cost at the providers' public list prices
+(not what was billed, not money saved), the task's total to date and its
+number of runs, the run's tokens and amount by category, the coverage of
+both with what lowers it, the price table's version and date, the
+assumptions, and a link to Sillage's breakdown (`-sillage-url`). Amounts
+are rounded half up to the cent (`UNDER $0.01` for a positive amount that
+rounds to nothing); a partial estimate is a lower bound, rounded down to
+the cent so that it never claims more than is known (`AT LEAST $x`, or
+`MORE THAN $0.00` under a cent), an unknown one
+`UNKNOWN` (never $0), a run that used no model `NO MODEL USAGE`. While
+Sillage may still receive the run's usage the section says the figures are
+not final and fetches them again every minute; when Sillage or the
+Kubernetes API cannot be read, or Sillage has not seen the run, it says
+so and tries again. A
+running run shows no cost, nor does a server without `-sillage-api-url`.
+
 ## Development
 
 Requirements: Go (the version in `go.mod`), Node 22, and
@@ -95,7 +113,9 @@ variable besides the Kubernetes client's (`KUBECONFIG` outside a cluster).
 | --- | --- | --- |
 | `-listen` | `:8080` | address to serve HTTP on |
 | `-cluster` | empty | name of the cluster on run keys and links (Kubernetes has none); must match Gordon's links |
-| `-namespace` | none | a namespace whose runs may be read; repeat it for several. Without one, the run endpoints answer 501 |
+| `-namespace` | none | a namespace whose runs may be read; repeat it for several. Without one, the run endpoints answer 501, except the cost endpoint, which answers 204 |
+| `-sillage-api-url` | empty | base URL of Sillage's API, in-cluster (`http://sillage.sillage.svc`), which finished runs' costs are read from. Empty: no cost is shown and the cost endpoint answers 204, no content. Read only with `-namespace` |
+| `-sillage-url` | empty | public base URL of Sillage's UI, which a run's cost links to (`https://sillage.example.com/task/<host>/<id>#cost`). Empty: no link |
 | `-drain-delay` | `0s` | after SIGTERM, how long `/readyz` answers 503 before the server stops taking connections |
 
 The bounds (runs followed at once, events and bytes per run, replay, source
@@ -112,7 +132,7 @@ the memory limit above it. Logs go to stderr as JSON.
 | --- | --- |
 | `GET /healthz` | `ok` while the process serves: the liveness probe |
 | `GET /readyz` | `ready`, or 503 from SIGTERM on: the readiness probe. It calls no source, so a Kubernetes API that does not answer leaves the UI reachable |
-| `GET /api/v1/...` | the [HTTP API](contract/README.md#http-api): the contract, the run list, run snapshots, their SSE streams and their events' source lines |
+| `GET /api/v1/...` | the [HTTP API](contract/README.md#http-api): the contract, the run list, run snapshots, their SSE streams, their events' source lines and their costs |
 | `GET /`, `/runs/{cluster}/{namespace}/{taskUID}` | the UI: the run search and the [deep links](contract/README.md#deep-links) |
 
 On SIGTERM Lucarne turns unready, waits `-drain-delay`, closes the open
@@ -145,6 +165,12 @@ namespace only: `get` and `list` on `tasks.kelos.dev`, `get` on
 `jobs.batch`, `get` and `list` on `pods`, and `get` on `pods/log`
 (`internal/kube/doc.go`). It never writes.
 
+With `-sillage-api-url`, it also sends Sillage's API `GET` requests (the
+run's Task UID to `/api/v1/resolve`, then `/api/v1/cost/...` of the story
+holding it), each answer bounded to 8 MiB and a cost's reads to 10
+seconds; Sillage's network policy must admit it. The browser never calls
+Sillage.
+
 ### Data exposure
 
 - **Whoever reaches the port reads every run of the allowlisted
@@ -157,6 +183,10 @@ namespace only: `get` and `list` on `tasks.kelos.dev`, `get` on
   outputs (branch, pull request, cost, tokens). Lucarne shows it as the
   source wrote it, within the limits; the inspector also shows each event's
   log line as written, which can hold fields no adapter renders.
+- **Costs**: with `-sillage-api-url`, whoever reaches the port also reads
+  the estimated cost of each run it can open, and its task's total, as
+  Sillage computes them. Only runs the allowlist lets the server read are
+  looked up; Sillage's errors are logged, never sent.
 - **What it never reads**: the Task's spec (its prompt is dropped when the
   Task is decoded), init and other containers, pods that the Task's Job does
   not control, namespaces outside the allowlist, Secrets. Cluster

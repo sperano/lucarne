@@ -1,4 +1,4 @@
-// Loading the run list, a run's snapshot and its events' source lines. The server and the
+// Loading the run list, a run's snapshot, its events' source lines and its cost. The server and the
 // UI ship in one binary and agree on the contract, which the server
 // validates; the UI checks only the schema version, as it cannot run the
 // schema validator (see validate.ts). An answer that is a redirect, or a
@@ -7,6 +7,7 @@ import {
   API_PREFIX,
   SCHEMA_VERSION,
   type ErrorResponse,
+  type RunCost,
   type RunKey,
   type RunList,
   type Snapshot,
@@ -26,7 +27,10 @@ export interface ApiFailure {
 export type SnapshotLoad = { readonly ok: true; readonly snapshot: Snapshot } | ApiFailure;
 export type SourceLoad = { readonly ok: true; readonly line: SourceLine } | ApiFailure;
 export type RunListLoad = { readonly ok: true; readonly list: RunList } | ApiFailure;
+/** A run's cost, null from a server that reads no cost (204). */
+export type CostLoad = { readonly ok: true; readonly cost: RunCost | null } | ApiFailure;
 
+const NO_CONTENT = 204;
 const UNAUTHORIZED = 401;
 
 /** The API path of the run list. */
@@ -40,6 +44,11 @@ export function snapshotPath(key: RunKey): string {
 /** The API path of the source line of a run's event. */
 export function sourcePath(key: RunKey, eventId: string): string {
   return `${snapshotPath(key)}/source/${eventId}`;
+}
+
+/** The API path of a run's cost. */
+export function costPath(key: RunKey): string {
+  return `${snapshotPath(key)}/cost`;
 }
 
 /** Loads the runs the server can read; a network failure rejects, as fetch does. */
@@ -82,6 +91,22 @@ export async function loadSource(
     : notA('source line', answer.status);
 }
 
+/**
+ * Loads the estimated cost of key's run, which the server reads from
+ * Sillage: null when the server reads no cost; a network failure rejects,
+ * as fetch does.
+ */
+export async function loadCost(
+  key: RunKey,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<CostLoad> {
+  const answer = await load(costPath(key), fetcher, signal);
+  if (!answer.ok) return answer;
+  if (answer.status === NO_CONTENT) return { ok: true, cost: null };
+  return isRunCost(answer.body) ? { ok: true, cost: answer.body } : notA('run cost', answer.status);
+}
+
 /** A successful answer's body, which the caller narrows to its document, or why there is none. */
 type Answer = { readonly ok: true; readonly status: number; readonly body: unknown } | ApiFailure;
 
@@ -121,6 +146,10 @@ function isSourceLine(body: unknown): body is SourceLine {
 }
 
 function isRunList(body: unknown): body is RunList {
+  return isVersioned(body);
+}
+
+function isRunCost(body: unknown): body is RunCost {
   return isVersioned(body);
 }
 
