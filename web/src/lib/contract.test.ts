@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import schema from '../../../contract/v1/transcript.schema.json';
 import {
   CONTAINER_STATES,
+  COST_STATUSES,
   COVERAGE_STATES,
   EDIT_CHANGES,
   END_REASONS,
@@ -27,6 +28,10 @@ import {
   type AttemptUpdate,
   type ContainerState,
   type ContractInfo,
+  type CostAssumption,
+  type CostCategory,
+  type CostEstimate,
+  type CostPrices,
   type Coverage,
   type DocumentName,
   type Edit,
@@ -46,6 +51,7 @@ import {
   type Retry,
   type Run,
   type RunKey,
+  type RunCost,
   type RunList,
   type Runner,
   type RunUpdate,
@@ -80,6 +86,7 @@ const DOCUMENT_NAMES: Record<DocumentName, true> = {
   ContractInfo: true,
   SourceLine: true,
   RunList: true,
+  RunCost: true,
 };
 
 function isDocumentName(name: string): name is DocumentName {
@@ -300,6 +307,30 @@ const objects: Record<string, Record<string, boolean>> = {
     bytes: true,
   } satisfies RequiredKeys<SourceLine>,
   RunList: { schema: true, runs: true, omittedRuns: true } satisfies RequiredKeys<RunList>,
+  RunCost: {
+    schema: true,
+    final: true,
+    run: true,
+    categories: true,
+    total: true,
+    runs: true,
+    prices: true,
+    assumptions: true,
+    breakdownURL: false,
+  } satisfies RequiredKeys<RunCost>,
+  CostEstimate: {
+    status: true,
+    estimatedUSD: false,
+    notes: true,
+  } satisfies RequiredKeys<CostEstimate>,
+  CostCategory: {
+    category: true,
+    tokens: true,
+    estimatedUSD: false,
+    unpriced: false,
+  } satisfies RequiredKeys<CostCategory>,
+  CostPrices: { version: true, verifiedAt: true } satisfies RequiredKeys<CostPrices>,
+  CostAssumption: { code: true, text: true } satisfies RequiredKeys<CostAssumption>,
 };
 
 describe('TypeScript types match the schema', () => {
@@ -348,6 +379,7 @@ describe('TypeScript types match the schema', () => {
     ['reset reasons', $defs.Reset.properties.reason.enum, RESET_REASONS],
     ['end reasons', $defs.End.properties.reason.enum, END_REASONS],
     ['error codes', $defs.ErrorResponse.properties.error.properties.code.enum, ERROR_CODES],
+    ['cost statuses', $defs.CostStatus.enum, COST_STATUSES],
   ] as const)('enum: %s', (_name, schemaEnum, values) => {
     expect(schemaEnum).toEqual([...values]);
   });

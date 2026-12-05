@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import notFound from '../../contract/v1/examples/ErrorResponse/run-not-found.json';
-import type { Snapshot, TranscriptEvent } from './lib/contract';
+import finalCost from '../../contract/v1/examples/RunCost/final-partial.json';
+import type { RunCost, Snapshot, TranscriptEvent } from './lib/contract';
 import { parseRoute, runHref } from './lib/route';
 import { restoreDestination } from './lib/signin';
 import { ATTEMPT_ID, eventMaker } from './dev/events';
 import { FIXTURE_KEY, FIXTURE_RUNS, findFixture, snapshotOf } from './dev/fixtures';
-import { fakeServer, runningSnapshot, type Answer } from './dev/server';
+import { fakeServer, runningSnapshot, type Answer, type CostAnswer } from './dev/server';
 import { FakeStreams } from './dev/stream';
 import { render } from './render';
 import RunPage from './RunPage.svelte';
@@ -37,8 +38,9 @@ afterEach(() => {
 function show(
   answers: readonly Answer[],
   link: { attempt?: string; event?: string; view?: 'conversation' | 'inspector' } = {},
+  costs?: readonly CostAnswer[],
 ) {
-  const server = fakeServer(answers);
+  const server = fakeServer(answers, FIXTURE_KEY, costs);
   const streams = new FakeStreams();
   const root = render(RunPage, {
     key: FIXTURE_KEY,
@@ -351,5 +353,38 @@ describe('RunPage sign-in', () => {
     [...root.querySelectorAll('button')].find((b) => b.textContent === 'Sign in again')?.click();
     expect(visited).toEqual([loaded]);
     expect(saved()).toBe(complete);
+  });
+});
+
+describe('RunPage cost', () => {
+  // The example is a valid RunCost document (contract.test.ts checks it against the schema).
+  const cost = finalCost as RunCost;
+  const costTitle = (root: HTMLElement) => root.querySelector('section.cost h2')?.textContent;
+
+  it.each(['conversation', 'inspector'] as const)(
+    'shows a finished run cost at the end of the %s',
+    async (view) => {
+      const { snapshot } = findFixture('claude-code', 'session-basic');
+      const { root } = show([snapshot], { view }, [cost]);
+      await expect.poll(() => costTitle(root)).toBe('Cost');
+      expect(root.querySelector('section.cost')?.textContent).toContain('AT LEAST $4.26');
+      expect(root.lastElementChild?.matches('section.cost')).toBe(true);
+    },
+  );
+
+  it('shows no cost, and asks for none, while the run is running', async () => {
+    const { snapshot } = findFixture('claude-code', 'session-basic');
+    const { root, streams, server } = show([runningSnapshot(snapshot, 1)], {}, [cost]);
+    await expect.poll(() => streams.opened.length).toBe(1);
+    expect(root.querySelector('section.cost')).toBeNull();
+    expect(server.costRequests()).toBe(0);
+  });
+
+  it('shows no cost section when the server reads no cost', async () => {
+    const { snapshot } = findFixture('claude-code', 'session-basic');
+    const { root, server } = show([snapshot]);
+    await expect.poll(() => server.costRequests()).toBe(1);
+    await expect.poll(() => root.querySelector('h2')?.textContent).toBe(snapshot.run.taskName);
+    expect(root.querySelector('section.cost')).toBeNull();
   });
 });

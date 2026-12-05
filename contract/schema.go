@@ -33,6 +33,7 @@ const (
 	DefContractInfo  = "ContractInfo"
 	DefSourceLine    = "SourceLine"
 	DefRunList       = "RunList"
+	DefRunCost       = "RunCost"
 )
 
 // Documents lists the definitions a whole wire document is validated
@@ -40,7 +41,7 @@ const (
 var Documents = []string{
 	DefSnapshot, DefEvent, DefAttemptUpdate, DefRunUpdate,
 	DefReset, DefEnd, DefLive, DefErrorResponse, DefContractInfo, DefSourceLine,
-	DefRunList,
+	DefRunList, DefRunCost,
 }
 
 // compiled maps each of Documents to its compiled schema. It is compiled

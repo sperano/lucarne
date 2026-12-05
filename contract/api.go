@@ -111,6 +111,9 @@ const (
 	// a gap, which no line produced, a line dropped past
 	// MaxRunSourceBytes, or one of another run or read.
 	ErrorSourceNotFound ErrorCode = "source_not_found"
+	// ErrorCostNotFound is a run whose cost Sillage holds no record of
+	// (yet).
+	ErrorCostNotFound ErrorCode = "cost_not_found"
 )
 
 // ErrorResponse is the body of every API error.

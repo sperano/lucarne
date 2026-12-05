@@ -72,7 +72,8 @@ func TestGoTypesMatchSchemaObjects(t *testing.T) {
 		"Raw": Raw{}, "Gap": Gap{}, "Event": Event{}, "Snapshot": Snapshot{},
 		"AttemptUpdate": AttemptUpdate{}, "RunUpdate": RunUpdate{}, "Reset": Reset{}, "End": End{}, "Live": Live{},
 		"ErrorResponse": ErrorResponse{}, "ContractInfo": ContractInfo{}, "SourceLine": SourceLine{},
-		"RunList": RunList{},
+		"RunList": RunList{}, "RunCost": RunCost{}, "CostEstimate": CostEstimate{},
+		"CostCategory": CostCategory{}, "CostPrices": CostPrices{}, "CostAssumption": CostAssumption{},
 	}
 	for name, value := range types {
 		t.Run(name, func(t *testing.T) {
@@ -180,7 +181,8 @@ func apiEnumCases(defs map[string]map[string]any) []enumCase {
 		{"end reasons", property(defs, "End", "reason"), toStrings([]EndReason{
 			EndRunFinished, EndRunDeleted})},
 		{"error codes", asMap(asMap(property(defs, "ErrorResponse", "error")["properties"])["code"]),
-			toStrings([]ErrorCode{ErrorInvalidRunKey, ErrorRunNotFound, ErrorNotImplemented, ErrorInternal, ErrorNotFound, ErrorMethodNotAllowed, ErrorUnavailable, ErrorInvalidEventID, ErrorSourceNotFound})},
+			toStrings([]ErrorCode{ErrorInvalidRunKey, ErrorRunNotFound, ErrorNotImplemented, ErrorInternal, ErrorNotFound, ErrorMethodNotAllowed, ErrorUnavailable, ErrorInvalidEventID, ErrorSourceNotFound, ErrorCostNotFound})},
+		{"cost statuses", defs["CostStatus"], toStrings(CostStatuses)},
 	}
 }
 

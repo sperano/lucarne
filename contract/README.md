@@ -247,6 +247,7 @@ except the stream.
 | `/api/v1/runs/{cluster}/{namespace}/{taskUID}` | `Snapshot` |
 | `/api/v1/runs/{cluster}/{namespace}/{taskUID}/events` | `text/event-stream` (below) |
 | `/api/v1/runs/{cluster}/{namespace}/{taskUID}/source/{eventID}` | `SourceLine`: the log line the event came from (below) |
+| `/api/v1/runs/{cluster}/{namespace}/{taskUID}/cost` | `RunCost`: the run's estimated cost, as Sillage reports it (below); 204, no body, from a server that reads no cost |
 | `/healthz` (not versioned) | `ok` |
 
 Errors are an `ErrorResponse` `{"error": {"code", "message"}}`: 400
@@ -257,7 +258,9 @@ endpoint at this path), 405 `method_not_allowed` (any method but `GET` or
 read), 503 `unavailable` (the Kubernetes API did not answer or refused the
 server, the server follows as many runs as it can, or it is shutting down),
 500 `internal`; and for a source line, 400 `invalid_event_id` (not an event
-ID in canonical form) and 404 `source_not_found` (below). Every path under
+ID in canonical form) and 404 `source_not_found` (below); for a cost, 404
+`cost_not_found` (Sillage has not seen the run) and 503 `unavailable`
+(Sillage could not be read; below). Every path under
 `/api/v1/runs/` that is not one of the run paths above, a trailing slash
 included, is an `invalid_run_key`, and so is a run key with a
 percent-encoded character, as for deep links. An error
@@ -295,6 +298,35 @@ Tasks again, so it holds the Tasks that exist then: a deleted one is gone,
 not `deleted`. A Task that cannot be decoded is left out, as its link could
 not open it either. It answers 501 `not_implemented` without a cluster, and
 503 `unavailable` when the Kubernetes API did not answer or refused.
+
+A **run cost** is what Sillage, which prices the agents' usage telemetry,
+estimates the run would have cost at the providers' public API list prices:
+not what was billed, never money saved. The server reads it (the browser
+never reaches Sillage) for a run it may read, exactly as for its snapshot,
+and answers:
+
+- `run`: the run's estimate, Sillage's entry for that Task UID among the
+  task's runs (a Task name repeats across restarts, so a run is never found
+  by name), as it is: never a sum of attempts, models or subagent threads.
+  `categories` split it by token category (`uncachedInput`, `cacheRead`,
+  `cacheWrite5m`, `cacheWrite1h`, `cacheWriteUnknownTTL`, `output`, or
+  another Sillage names), `unpriced` when some of a category's tokens have
+  no price.
+- `total`: the task's estimate to date, over `runs` runs.
+- Each estimate has a `status`: `complete`; `partial`, whose
+  `estimatedUSD` is a lower bound; `unknown`, which has no amount and is
+  never zero; `none`, a run that used no model. Its `notes` are Sillage's
+  codes for what lowers its coverage (`in-progress`, `price-unknown`, ...).
+- `final`: false while more of the run's usage may still reach Sillage;
+  no figure is final before it is.
+- `prices` (the price table's `version` and `verifiedAt`) and
+  `assumptions` (what the estimates leave out, by `code` and `text`).
+- `breakdownURL`, when the server knows Sillage's public address: the
+  task's cost on Sillage's own page.
+
+Amounts are decimal strings. Every list holds at most 32 entries; an answer
+of Sillage that does not fit the schema, or that does not answer within
+the server's bound, is `unavailable`, never a zero.
 
 ## SSE stream and replay
 

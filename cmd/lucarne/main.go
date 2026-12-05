@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sperano/lucarne/contract"
+	"github.com/sperano/lucarne/internal/cost"
 	"github.com/sperano/lucarne/internal/kube"
 	"github.com/sperano/lucarne/internal/server"
 	"github.com/sperano/lucarne/internal/stream"
@@ -44,6 +45,8 @@ type options struct {
 	runs *stream.Hub
 	// catalog serves the run list; nil answers it 501.
 	catalog server.RunLister
+	// costs serves the runs' costs; nil answers them 501.
+	costs server.CostReader
 	// drainDelay is how long /readyz answers 503 after the stop signal,
 	// before the listener closes, so that the Service stops routing here.
 	drainDelay time.Duration
@@ -65,12 +68,15 @@ func main() {
 	cluster := flag.String("cluster", "", "name of the cluster on run keys (Kubernetes has none)")
 	var allowed namespaces
 	flag.Var(&allowed, "namespace", "namespace whose runs may be read; repeat for several, none to serve no runs")
+	var sillage sillageURLs
+	flag.StringVar(&sillage.api, "sillage-api-url", "", "base URL of Sillage's API (in-cluster), which runs' costs are read from; none to show no cost")
+	flag.StringVar(&sillage.public, "sillage-url", "", "public base URL of Sillage's UI, which a run's cost links to; none to leave the link out")
 	drainDelay := flag.Duration("drain-delay", 0, "how long /readyz answers 503 after SIGTERM before the server stops taking connections")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	opts, err := newReaders(*cluster, allowed, logger)
+	opts, err := newReaders(*cluster, allowed, sillage, logger)
 	if err != nil {
 		logger.Error("read runs", "error", err)
 		os.Exit(1)
@@ -87,10 +93,14 @@ func main() {
 	}
 }
 
+// sillageURLs are where runs' costs are read from and linked to.
+type sillageURLs struct{ api, public string }
+
 // newReaders are the hub and the run list reading the runs of cluster's
 // allowlisted namespaces through the in-cluster or kubeconfig credentials,
-// neither when no namespace is allowlisted.
-func newReaders(cluster string, allowed []string, logger *slog.Logger) (options, error) {
+// and their costs read from Sillage; none when no namespace is
+// allowlisted.
+func newReaders(cluster string, allowed []string, sillage sillageURLs, logger *slog.Logger) (options, error) {
 	if len(allowed) == 0 {
 		logger.Warn("no namespace allowlisted: the run endpoints answer 501")
 		return options{}, nil
@@ -111,7 +121,28 @@ func newReaders(cluster string, allowed []string, logger *slog.Logger) (options,
 	if err != nil {
 		return options{}, err
 	}
-	return options{runs: runs, catalog: src}, nil
+	costs, err := newCosts(sillage, src, logger)
+	if err != nil {
+		return options{}, err
+	}
+	return options{runs: runs, catalog: src, costs: costs}, nil
+}
+
+// newCosts reads the costs of runs from Sillage, nil when its API URL is
+// unset.
+func newCosts(sillage sillageURLs, runs cost.RunResolver, logger *slog.Logger) (server.CostReader, error) {
+	if sillage.api == "" {
+		if sillage.public != "" {
+			logger.Warn("-sillage-url without -sillage-api-url: no cost is shown")
+		}
+		logger.Info("no Sillage API URL: the cost endpoint answers 501")
+		return nil, nil
+	}
+	costs, err := cost.New(cost.Config{APIURL: sillage.api, PublicURL: sillage.public, Runs: runs})
+	if err != nil {
+		return nil, err
+	}
+	return costs, nil
 }
 
 // run serves on listener until ctx is done, then drains and shuts down
@@ -125,6 +156,7 @@ func run(ctx context.Context, listener net.Listener, opts options) error {
 		Handler: server.New(web.Dist(), server.Options{
 			Runs:    opts.runs,
 			Catalog: opts.catalog,
+			Costs:   opts.costs,
 			Logger:  logger,
 			Ready:   func() bool { return !draining.Load() },
 		}),

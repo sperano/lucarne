@@ -4,7 +4,18 @@ import notFound from '../../../contract/v1/examples/ErrorResponse/run-not-found.
 import sourceNotFound from '../../../contract/v1/examples/ErrorResponse/source-not-found.json';
 import sourceLine from '../../../contract/v1/examples/SourceLine/assistant-line.json';
 import runList from '../../../contract/v1/examples/RunList/two-namespaces.json';
-import { loadRuns, loadSnapshot, loadSource, RUNS_PATH, snapshotPath, sourcePath } from './api';
+import runCost from '../../../contract/v1/examples/RunCost/final-partial.json';
+import costNotFound from '../../../contract/v1/examples/ErrorResponse/cost-not-found.json';
+import {
+  costPath,
+  loadCost,
+  loadRuns,
+  loadSnapshot,
+  loadSource,
+  RUNS_PATH,
+  snapshotPath,
+  sourcePath,
+} from './api';
 
 const KEY = snapshot.run.key;
 const OK = 200;
@@ -126,6 +137,40 @@ describe('loadRuns', () => {
       ok: false,
       status: NOT_FOUND,
       code: notFound.error.code,
+    });
+  });
+});
+
+describe('loadCost', () => {
+  const at =
+    (status: number, body: unknown): typeof fetch =>
+    (input) => {
+      expect(input).toBe(costPath(KEY));
+      return Promise.resolve(new Response(body === null ? null : JSON.stringify(body), { status }));
+    };
+
+  it('builds the API path of a run cost', () => {
+    expect(costPath(KEY)).toBe(`${snapshotPath(KEY)}/cost`);
+  });
+
+  it('returns a run cost of the contract version', async () => {
+    expect(await loadCost(KEY, at(OK, runCost))).toEqual({ ok: true, cost: runCost });
+  });
+
+  it('refuses another document', async () => {
+    expect(await loadCost(KEY, at(OK, { run: {} }))).toMatchObject({ ok: false, status: OK });
+  });
+
+  it('returns no cost from a server that reads none', async () => {
+    expect(await loadCost(KEY, at(204, null))).toEqual({ ok: true, cost: null });
+  });
+
+  it('returns the error of a cost Sillage does not hold', async () => {
+    expect(await loadCost(KEY, at(NOT_FOUND, costNotFound))).toEqual({
+      ok: false,
+      status: NOT_FOUND,
+      code: 'cost_not_found',
+      message: costNotFound.error.message,
     });
   });
 });

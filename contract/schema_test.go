@@ -161,6 +161,7 @@ func newDocument(t *testing.T, def string) any {
 		DefContractInfo:  &ContractInfo{},
 		DefSourceLine:    &SourceLine{},
 		DefRunList:       &RunList{},
+		DefRunCost:       &RunCost{},
 	}
 	doc, ok := documents[def]
 	if !ok {

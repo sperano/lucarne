@@ -1,0 +1,94 @@
+{
+  "root": { "task": { "instance": "tracker.example.com", "id": 301 } },
+  "prices": {
+    "version": "2026-11-22.1",
+    "verifiedAt": "2026-11-22",
+    "sources": [{ "provider": "anthropic", "url": "https://pricing.example.com/", "readAt": "2026-11-22" }]
+  },
+  "assumptions": [
+    { "code": "api-equivalent", "text": "An estimate at public API list prices, not what was billed." },
+    { "code": "list-prices", "text": "Standard list prices: no batch, volume or negotiated discount." }
+  ],
+  "feed": { "on": true, "since": "2026-11-22T18:00:00Z", "readThrough": "2026-11-23T13:00:00Z" },
+  "final": false,
+  "total": {
+    "status": "partial",
+    "estimatedUSD": "18.886400",
+    "reportedUSD": "15.660000",
+    "requests": 9,
+    "failedRequests": 1,
+    "categories": [{ "category": "output", "tokens": 231000, "estimatedUSD": "4.295000" }],
+    "notes": ["cache-write-ttl-unknown", "in-progress"]
+  },
+  "byRole": [],
+  "byModel": [],
+  "runs": [
+    {
+      "key": { "cluster": "cluster-a", "namespace": "agents", "uid": "00000000-0000-4000-8000-0000000301aa" },
+      "taskName": "widgets-impl-301",
+      "role": "implementation",
+      "outcome": "failed",
+      "final": true,
+      "status": "partial",
+      "estimatedUSD": "1.000000",
+      "requests": 1,
+      "failedRequests": 0,
+      "categories": [
+        { "category": "uncachedInput", "tokens": 200000, "estimatedUSD": "0.800000" },
+        { "category": "cacheWriteUnknownTTL", "tokens": 4000, "unpriced": true },
+        { "category": "output", "tokens": 10000, "estimatedUSD": "0.200000" }
+      ],
+      "notes": ["failed-run-may-lose-unsent-events"],
+      "attempts": [{ "pod": "widgets-impl-301-a", "status": "partial", "estimatedUSD": "1.000000", "requests": 1, "failedRequests": 0, "categories": [] }],
+      "models": [],
+      "threads": []
+    },
+    {
+      "key": { "cluster": "cluster-a", "namespace": "agents", "uid": "00000000-0000-4000-8000-0000000301ab" },
+      "taskName": "widgets-impl-301",
+      "role": "implementation",
+      "outcome": "succeeded",
+      "final": true,
+      "status": "complete",
+      "estimatedUSD": "12.345678",
+      "requests": 5,
+      "failedRequests": 0,
+      "categories": [
+        { "category": "cacheRead", "tokens": 2360000, "estimatedUSD": "0.641400" },
+        { "category": "output", "tokens": 200000, "estimatedUSD": "11.704278" }
+      ],
+      "attempts": [],
+      "models": [],
+      "threads": []
+    },
+    {
+      "key": { "cluster": "cluster-a", "namespace": "agents", "uid": "00000000-0000-4000-8000-0000000301ac" },
+      "taskName": "widgets-impl-301",
+      "role": "implementation",
+      "outcome": "succeeded",
+      "final": false,
+      "status": "unknown",
+      "requests": 0,
+      "failedRequests": 0,
+      "categories": [],
+      "notes": ["in-progress", "no-usage-events"],
+      "attempts": [],
+      "models": [],
+      "threads": []
+    },
+    {
+      "key": { "cluster": "cluster-a", "namespace": "agents", "uid": "00000000-0000-4000-8000-0000000301ad" },
+      "taskName": "widgets-pr-push-301",
+      "role": "automation",
+      "outcome": "succeeded",
+      "final": true,
+      "status": "none",
+      "requests": 0,
+      "failedRequests": 0,
+      "categories": [],
+      "attempts": [],
+      "models": [],
+      "threads": []
+    }
+  ]
+}
