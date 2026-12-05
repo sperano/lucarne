@@ -286,6 +286,23 @@ func TestRunCostLooksInTheNextStory(t *testing.T) {
 	}
 }
 
+func TestRunCostTakesTheFirstStoryThatListsIt(t *testing.T) {
+	t.Parallel()
+	const otherEstimate = "7.654321"
+	s := newSillage(t)
+	s.bodies["/api/v1/resolve"] = taskRoots(302, 301)
+	other := strings.Replace(s.bodies[taskCostPath], `"id": 301 }`, `"id": 302 }`, 1)
+	s.bodies[otherTaskCostPath] = strings.Replace(other, `"12.345678"`, `"`+otherEstimate+`"`, 1)
+	got, err := s.start(&fakeRuns{}, Config{PublicURL: publicURL}).RunCost(t.Context(), key(uidComplete))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = publicURL + "/task/tracker.example.com/302#cost"
+	if got.BreakdownURL != want || got.Run.EstimatedUSD != otherEstimate {
+		t.Errorf("got %s at %q, want %s at %q", got.Run.EstimatedUSD, got.BreakdownURL, otherEstimate, want)
+	}
+}
+
 func TestRunCostOfStoriesThatDoNotListTheRun(t *testing.T) {
 	t.Parallel()
 	t.Run("one cannot be read: unavailable, not missing", func(t *testing.T) {
